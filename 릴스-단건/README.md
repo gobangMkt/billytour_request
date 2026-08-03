@@ -40,7 +40,9 @@ form.html (신청폼)  ──POST /exec──▶  GAS(1wx8)  ──▶  구글�
 | GAS 웹앱 /exec | `AKfycbyI_0OO…/exec` (스크립트 `1wx8…`의 **@1 배포**) | `cd gas-code-reels && clasp push -f && clasp deploy -i AKfycbyI_0OO… -d "…"` |
 | 구글시트 | `1kF48mlpvfI-2R1spXXNLECLg-wUd_u_YzcHHO-ztBb0` | 스크립트가 컨테이너 바인딩 |
 
+- ⚠️ **`form.html` 수정(특히 `GAS_URL`) 후에는 반드시 `npx vercel --prod` 재배포.** 안 하면 라이브가 옛 빌드를 계속 서빙해 API 전체가 죽는다(2026-08-03 실제 사고 — 죽은 배포 URL을 가리켜 지점검증·신청 제출 모두 실패).
 - **폼 동작 수정** → `clasp push` 후 **`clasp deploy -i`(기존 배포 ID 갱신)** 필요 (URL 유지, form.html 안 건드림).
+- **지점 자동 검증**은 크롤링 시트 → 워치페이지 스크래핑 → YouTube API 3단 폴백. API 키·크롤러 주기 실행 없이도 신규 영상이 잡힌다. 상세는 [gas-code-reels/README.md](gas-code-reels/README.md).
 - **트리거/시트 셋업 함수 수정**(`setupDropdowns`, `handleSheetEdit` 등) → `clasp push`만으로 즉시 반영(HEAD 사용).
 - 시크릿(SOLAPI 키 등)은 GAS **스크립트 속성**에 저장 — 값은 repo에 두지 않음. 목록은 백엔드 README 참조.
 

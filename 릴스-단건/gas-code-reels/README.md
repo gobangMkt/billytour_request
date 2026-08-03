@@ -60,7 +60,24 @@ clasp deploy --deploymentId AKfycbyI_0OO…       # 기존 배포 갱신(= /exec
 | `SOLAPI_API_SECRET` | SOLAPI 시크릿 |
 | `SOLAPI_PF_ID` | 카카오 채널 pfId |
 | `INBOX_TOKEN` | CS 인박스 중계 공유 토큰 |
-| `YT_API_KEY` | (선택) 크롤링 시트 미스 시 YouTube Data API 폴백 |
+| `YT_API_KEY` | (선택·거의 불필요) 지점 조회 3순위 폴백. 2순위 워치페이지 스크래핑이 키 없이 동작하므로 미설정이어도 무방 |
+
+---
+
+## 지점 자동 검증 (`resolvePlace`) — 3단 폴백
+
+신청폼에 빌리투어 영상 링크를 넣으면 지점명·주소를 자동으로 찾는다. **API 키 없이도 신규 영상이 처리된다.**
+
+| 순위 | 경로 | 조건 | `source` |
+|------|------|------|----------|
+| 1 | 크롤링 시트(`1VVF9…`) C열 영상ID 조회 | 크롤러가 이미 인덱싱한 영상 | `sheet` |
+| 2 | **유튜브 워치페이지 스크래핑** → 설명란의 `gobang.kr/place/N` 추출 | 시트에 없는 신규 영상. **키 불필요** | `scrape` |
+| 3 | YouTube Data API `videos.list` 설명란 파싱 | `YT_API_KEY` 있을 때만 | `api` |
+
+- place URL 확보 후 → 고방 place 페이지 스크래핑(`fetchPlaceInfo`)으로 지점명·주소·썸네일·도보 획득.
+- 1순위로 맞은 행에 지점명·주소가 비어 있으면 스크래핑 결과를 G~J열에 lazy backfill.
+- 설명란에 place 링크가 없는 영상(쇼츠·홍보 클립 등)은 3단 전부 미스 → `no_place`. 프론트는 "직접 입력" 안내로 폴백하므로 정상 동작이다.
+- `ytInfo` 액션도 워치페이지에서 `placeUrl`을 같이 반환한다 — 특정 영상이 왜 안 잡히는지 단독 점검용.
 
 ---
 
