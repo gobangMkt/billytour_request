@@ -194,6 +194,7 @@ function getYoutubeInfo(url) {
   var videoId = extractVideoId(url);
   if (videoId) {
     var wp = fetchVideoPage(videoId);
+    out.probe = wp.probe || null;   // 스크래핑 실패 원인 진단용(HTTP 코드·차단 여부)
     if (wp.ok) {
       out.ok       = true;
       out.placeUrl = wp.placeUrl || '';
@@ -324,12 +325,15 @@ function fetchVideoPage(videoId) {
         'Accept-Language': 'ko-KR,ko;q=0.9'
       }
     });
-    if (res.getResponseCode() !== 200) return { ok: false };
-    var html = res.getContentText('UTF-8');
-    return { ok: true, placeUrl: extractPlaceUrl(html), title: extractOgTitle(html) };
+    var code = res.getResponseCode();
+    var html = code === 200 ? res.getContentText('UTF-8') : '';
+    // probe: 실패 원인 진단용. 429 = 유튜브가 GAS 이그레스 IP를 레이트리밋한 상태
+    var probe = { code: code, len: html.length, hasDesc: html.indexOf('shortDescription') >= 0 };
+    if (code !== 200) return { ok: false, probe: probe };
+    return { ok: true, placeUrl: extractPlaceUrl(html), title: extractOgTitle(html), probe: probe };
   } catch (err) {
     Logger.log('워치 페이지 스크래핑 실패: ' + err);
-    return { ok: false };
+    return { ok: false, probe: { error: String(err) } };
   }
 }
 

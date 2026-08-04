@@ -123,7 +123,7 @@ var GAS_URL = 'https://script.google.com/macros/s/AKfycbw8gsvLxZ2QEo4TMfMocWkTTy
 ```
 유튜브 URL → extractVideoId
   ① 크롤링 시트(1VVF9…, gas-crawler가 생성) 에서 영상ID로 지점 URL lookup   ← 1순위 (source: sheet)
-  ② 시트에 없으면 유튜브 워치페이지 스크래핑으로 설명란 place URL 추출        ← 폴백 A, 키 불필요 (source: scrape)
+  ② 시트에 없으면 유튜브 워치페이지 스크래핑으로 설명란 place URL 추출        ← 폴백 A, 키 불필요·best-effort (source: scrape)
   ③ 그래도 없으면 YouTube Data API(videos.list)로 설명란 파싱               ← 폴백 B, YT_API_KEY 있을 때만 (source: api)
   → fetchPlaceInfo(고방 페이지 스크래핑): 지점명·주소·썸네일·도보
   → 프론트 지점 카드 표시 + 지점명·주소 자동채움(수정 가능)
@@ -131,7 +131,9 @@ var GAS_URL = 'https://script.google.com/macros/s/AKfycbw8gsvLxZ2QEo4TMfMocWkTTy
 
 - **지점명**: 고방 페이지 JSON `"title"` 첫 ` - ` 앞 (폴백 og:title)
 - **주소**: `"addrFullBunji"` / **썸네일**: og:image / **도보**: og:description
-- **폴백 키**: `YT_API_KEY`는 이제 선택. 폴백 A(워치페이지 스크래핑)가 키 없이 동작하므로 크롤러를 안 돌린 구간의 신규 영상도 잡힌다. 두 GAS(`글로벌-숏츠/gas-code`·`릴스-단건/gas-code-reels`) 모두 동일 3단 구조.
+- **신선도 책임은 크롤러**: `gas-crawler`가 매일 오전 6시 채널 전체를 훑어 시트를 동기화한다(자체 키 `YOUTUBE_API_KEY`, 트리거 등록 함수 `설치_및_즉시실행()`). 신규 영상 공백은 최대 24시간.
+- **폴백 A는 보조일 뿐**: ⚠️ 유튜브가 GAS 공용 이그레스 IP를 **429로 막는다**(실측 2026-08-04: 초기 성공 → 30여 회 호출 후 두 스크립트 모두 전량 429). 키 없이 되지만 신뢰할 수 없으니 이 경로에 의존하는 설계 금지. 안정성이 필요하면 `YT_API_KEY`(폴백 B)를 등록할 것.
+- 두 GAS(`글로벌-숏츠/gas-code`·`릴스-단건/gas-code-reels`) 모두 동일 3단 구조 + `probe` 진단 필드.
 - **한계**: 세 경로 모두 소스가 "설명란의 `gobang.kr/place/N` 링크" 하나다. 설명란에 링크가 없는 영상(숏폼 클립·일반 홍보 영상)은 3단 전부 미스 → `no_place`. 프론트가 직접 입력으로 안내하므로 정상 동작이며, 코드로는 해결 불가(추측 매칭은 오매칭 위험으로 미도입).
 - **단독 점검**: `ytInfo` 액션이 워치페이지에서 `placeUrl`을 함께 반환한다. 특정 영상이 왜 안 잡히는지 확인용.
 - **크롤링 시트 권한**: GAS 실행 계정이 `1VVF9…` 시트에 접근 가능해야 함(공유/소유).

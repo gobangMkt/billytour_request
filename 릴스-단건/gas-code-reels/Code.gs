@@ -187,6 +187,7 @@ function getYoutubeInfo(url) {
   var videoId = extractVideoId(url);
   if (videoId) {
     var wp = fetchVideoPage(videoId);
+    out.probe = wp.probe || null;   // 스크래핑 실패 원인 진단용(HTTP 코드·차단 여부)
     if (wp.ok) {
       out.ok       = true;
       out.placeUrl = wp.placeUrl || '';
@@ -334,12 +335,21 @@ function fetchVideoPage(videoId) {
         'Accept-Language': 'ko-KR,ko;q=0.9'
       }
     });
-    if (res.getResponseCode() !== 200) return { ok: false };
-    var html = res.getContentText('UTF-8');
-    return { ok: true, placeUrl: extractPlaceUrl(html), title: extractOgTitle(html) };
+    var code = res.getResponseCode();
+    var html = code === 200 ? res.getContentText('UTF-8') : '';
+    var probe = {
+      code: code,
+      len: html.length,
+      hasPlayer: html.indexOf('ytInitialPlayerResponse') >= 0,
+      hasDesc: html.indexOf('shortDescription') >= 0,
+      consent: html.indexOf('consent.youtube.com') >= 0 || html.indexOf('CONSENT') >= 0,
+      captcha: html.indexOf('captcha') >= 0 || html.indexOf('unusual traffic') >= 0
+    };
+    if (code !== 200) return { ok: false, probe: probe };
+    return { ok: true, placeUrl: extractPlaceUrl(html), title: extractOgTitle(html), probe: probe };
   } catch (err) {
     Logger.log('워치 페이지 스크래핑 실패: ' + err);
-    return { ok: false };
+    return { ok: false, probe: { error: String(err) } };
   }
 }
 
