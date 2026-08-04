@@ -175,20 +175,32 @@ function submitForm(formData) {
    유튜브 영상 기본정보 조회 (oEmbed, 서버 경유 — CORS 우회)
 ─────────────────────────────────────────── */
 function getYoutubeInfo(url) {
+  var out = { ok: false, title: '', channel: '', thumbnail: '', placeUrl: '' };
   try {
     var api = 'https://www.youtube.com/oembed?url=' + encodeURIComponent(url) + '&format=json';
     var res = UrlFetchApp.fetch(api, { muteHttpExceptions: true });
-    if (res.getResponseCode() !== 200) return { ok: false };
-    var d = JSON.parse(res.getContentText());
-    return {
-      ok: true,
-      title: d.title || '',
-      channel: d.author_name || '',
-      thumbnail: d.thumbnail_url || ''
-    };
+    if (res.getResponseCode() === 200) {
+      var d = JSON.parse(res.getContentText());
+      out.ok        = true;
+      out.title     = d.title || '';
+      out.channel   = d.author_name || '';
+      out.thumbnail = d.thumbnail_url || '';
+    }
   } catch (err) {
-    return { ok: false };
+    Logger.log('oEmbed 실패: ' + err);
   }
+
+  // oEmbed엔 설명란이 없으므로 워치 페이지에서 place URL을 별도 확인
+  var videoId = extractVideoId(url);
+  if (videoId) {
+    var wp = fetchVideoPage(videoId);
+    if (wp.ok) {
+      out.ok       = true;
+      out.placeUrl = wp.placeUrl || '';
+      out.title    = out.title || wp.title;
+    }
+  }
+  return out;
 }
 
 /* ───────────────────────────────────────────
@@ -210,8 +222,9 @@ function extractVideoId(url) {
 /* ───────────────────────────────────────────
    유튜브 URL → 지점 정보 해석 (메인 엔드포인트)
    1) 크롤링 시트에서 영상ID로 place URL lookup
-   2) 없으면 YouTube Data API로 설명란 파싱 (폴백)
-   3) place URL → 고방 페이지 스크래핑으로 지점명·주소·썸네일
+   2) 없으면 유튜브 워치 페이지 스크래핑 (폴백 A, 키 불필요)
+   3) 그래도 없으면 YouTube Data API (폴백 B, YT_API_KEY 있을 때만)
+   4) place URL → 고방 페이지 스크래핑으로 지점명·주소·썸네일
 ─────────────────────────────────────────── */
 function resolvePlace(url) {
   var videoId = extractVideoId(url);
@@ -244,19 +257,28 @@ function resolvePlace(url) {
     Logger.log('크롤링 시트 조회 실패: ' + err);
   }
 
-  // 2) 폴백: YouTube Data API → 설명란에서 place URL 추출
+  // 2) 폴백 A: 유튜브 워치 페이지 스크래핑 (API 키 불필요 — 설명란 place URL이 HTML에 그대로 박힘)
+  if (!placeUrl) {
+    var wp = fetchVideoPage(videoId);
+    if (wp.ok) {
+      ytTitle = ytTitle || wp.title;
+      if (wp.placeUrl) { placeUrl = wp.placeUrl; source = 'scrape'; }
+    }
+  }
+
+  // 3) 폴백 B: YouTube Data API → 설명란에서 place URL 추출 (Script Property YT_API_KEY 있을 때만)
   if (!placeUrl) {
     var api = fetchVideoSnippet(videoId);
     if (api.ok) {
       ytTitle = api.title || ytTitle;
-      var pm = String(api.description || '').match(/https?:\/\/gobang\.kr\/place\/\d+/);
-      if (pm) { placeUrl = pm[0]; source = 'api'; }
+      var pm = extractPlaceUrl(String(api.description || ''));
+      if (pm) { placeUrl = pm; source = 'api'; }
     }
   }
 
   if (!placeUrl) return { ok: false, reason: 'no_place', ytTitle: ytTitle };
 
-  // 3) 지점 상세 — 시트에 지점명·주소가 이미 있으면 스크래핑 생략(빠른 경로)
+  // 4) 지점 상세 — 시트에 지점명·주소가 이미 있으면 스크래핑 생략(빠른 경로)
   if (!branchName || !branchAddr) {
     var info = fetchPlaceInfo(placeUrl);
     branchName = branchName || info.branchName;
@@ -288,6 +310,50 @@ function resolvePlace(url) {
     thumbnail:  thumbnail  || '',
     walking:    walking    || ''
   };
+}
+
+/* 유튜브 워치 페이지 스크래핑 → 설명란의 place URL + 영상 제목 (API 키 불필요)
+   크롤링 시트에 아직 없는 신규 영상도 처리하기 위한 1차 폴백 */
+function fetchVideoPage(videoId) {
+  try {
+    var res = UrlFetchApp.fetch('https://www.youtube.com/watch?v=' + videoId, {
+      muteHttpExceptions: true,
+      followRedirects: true,
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36',
+        'Accept-Language': 'ko-KR,ko;q=0.9'
+      }
+    });
+    if (res.getResponseCode() !== 200) return { ok: false };
+    var html = res.getContentText('UTF-8');
+    return { ok: true, placeUrl: extractPlaceUrl(html), title: extractOgTitle(html) };
+  } catch (err) {
+    Logger.log('워치 페이지 스크래핑 실패: ' + err);
+    return { ok: false };
+  }
+}
+
+/* 임의 텍스트/HTML에서 고방 place URL 추출
+   평문(gobang.kr/place/123) · JSON 이스케이프(gobang.kr\/place\/123) · 유튜브 redirect 인코딩(%2F) 모두 처리 */
+function extractPlaceUrl(text) {
+  if (!text) return '';
+  var s = String(text);
+  var m = s.match(/gobang\.kr\\?\/place\\?\/(\d+)/);
+  if (m) return 'https://gobang.kr/place/' + m[1];
+  m = s.match(/gobang\.kr%2Fplace%2F(\d+)/i);
+  if (m) return 'https://gobang.kr/place/' + m[1];
+  return '';
+}
+
+/* og:title → 영상 제목 (HTML 엔티티 복원) */
+function extractOgTitle(html) {
+  var m = String(html || '').match(/<meta\s+property="og:title"\s+content="([^"]*)"/i);
+  if (!m) return '';
+  return m[1]
+    .replace(/&#(\d+);/g, function(_, d) { return String.fromCharCode(Number(d)); })
+    .replace(/&#x([0-9a-fA-F]+);/g, function(_, h) { return String.fromCharCode(parseInt(h, 16)); })
+    .replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+    .trim();
 }
 
 /* YouTube Data API videos.list → 제목·설명란 */

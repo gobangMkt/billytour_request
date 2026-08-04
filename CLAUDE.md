@@ -113,7 +113,7 @@ var GAS_URL = 'https://script.google.com/macros/s/AKfycbw8gsvLxZ2QEo4TMfMocWkTTy
 |--------|------|
 | `checkAccess` | 이벤트 활성 여부 확인 |
 | `submitForm` | 신청 데이터 구글 시트 저장 (신청 내역 + 작업 내역 동시 기록) |
-| `ytInfo` | 유튜브 oEmbed 영상 정보 (예비) |
+| `ytInfo` | 유튜브 oEmbed 영상 정보 + 워치페이지에서 추출한 `placeUrl` (지점검증 단독 점검용) |
 | `resolvePlace` | **빌리투어 URL → 지점 자동 검증** (아래 흐름 참조) |
 
 ### 지점 자동 검증 (`resolvePlace`)
@@ -122,15 +122,18 @@ var GAS_URL = 'https://script.google.com/macros/s/AKfycbw8gsvLxZ2QEo4TMfMocWkTTy
 
 ```
 유튜브 URL → extractVideoId
-  ① 크롤링 시트(1VVF9…, gas-crawler가 생성) 에서 영상ID로 지점 URL lookup  ← 1순위
-  ② 시트에 없으면 YouTube Data API(videos.list)로 설명란에서 place URL 추출  ← 폴백
+  ① 크롤링 시트(1VVF9…, gas-crawler가 생성) 에서 영상ID로 지점 URL lookup   ← 1순위 (source: sheet)
+  ② 시트에 없으면 유튜브 워치페이지 스크래핑으로 설명란 place URL 추출        ← 폴백 A, 키 불필요 (source: scrape)
+  ③ 그래도 없으면 YouTube Data API(videos.list)로 설명란 파싱               ← 폴백 B, YT_API_KEY 있을 때만 (source: api)
   → fetchPlaceInfo(고방 페이지 스크래핑): 지점명·주소·썸네일·도보
   → 프론트 지점 카드 표시 + 지점명·주소 자동채움(수정 가능)
 ```
 
 - **지점명**: 고방 페이지 JSON `"title"` 첫 ` - ` 앞 (폴백 og:title)
 - **주소**: `"addrFullBunji"` / **썸네일**: og:image / **도보**: og:description
-- **폴백 키**: 시트에 없는 최신 영상까지 처리하려면 GAS Script Property `YT_API_KEY` 등록 필요. 미설정 시 시트에 있는 영상만 동작.
+- **폴백 키**: `YT_API_KEY`는 이제 선택. 폴백 A(워치페이지 스크래핑)가 키 없이 동작하므로 크롤러를 안 돌린 구간의 신규 영상도 잡힌다. 두 GAS(`글로벌-숏츠/gas-code`·`릴스-단건/gas-code-reels`) 모두 동일 3단 구조.
+- **한계**: 세 경로 모두 소스가 "설명란의 `gobang.kr/place/N` 링크" 하나다. 설명란에 링크가 없는 영상(숏폼 클립·일반 홍보 영상)은 3단 전부 미스 → `no_place`. 프론트가 직접 입력으로 안내하므로 정상 동작이며, 코드로는 해결 불가(추측 매칭은 오매칭 위험으로 미도입).
+- **단독 점검**: `ytInfo` 액션이 워치페이지에서 `placeUrl`을 함께 반환한다. 특정 영상이 왜 안 잡히는지 확인용.
 - **크롤링 시트 권한**: GAS 실행 계정이 `1VVF9…` 시트에 접근 가능해야 함(공유/소유).
 
 ---
