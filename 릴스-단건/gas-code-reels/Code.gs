@@ -5,6 +5,7 @@ var TEMPLATE_COMPLETE_REELS = 'KA01TP260604101954648epByHA94rV6';  // 빌리투�
 
 // 릴스단건 토스링크 55,000원 (VAT 포함)
 var PAY_LINK_REELS = 'https://s.tosspayments.com/BnsyJZlEmkG';
+var PRICE_REELS     = 55000;  // 단가(Q열) — 릴스단건 고정가
 
 // 유튜브 크롤링 결과 시트 (영상↔지점 URL 매핑) — 영상ID로 lookup
 var CRAWL_SHEET_ID = '1VVF9eztv8DwyEgxrf92KhtKmZilXrZSJNFhKRepbUQ4';
@@ -104,11 +105,11 @@ function checkDuplicate(tourUrl, product) {
 
 /* ───────────────────────────────────────────
    신청 폼 저장
-   신청내역(16열):
+   신청내역(17열):
      A=신청일시, B=상품, C=신청자명, D=연락처,
      E=지점명, F=지점주소, G=빌리투어영상URL, H=고방플레이스URL,
      I=메모, J=결제완료일, K=결제발송, L=결제발송시간,
-     M=결과물URL, N=원본파일URL, O=완료발송, P=완료발송시간
+     M=결과물URL, N=원본파일URL, O=완료발송, P=완료발송시간, Q=단가
 ─────────────────────────────────────────── */
 function submitForm(formData) {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
@@ -135,7 +136,8 @@ function submitForm(formData) {
     '',                        // M: 결과물URL
     '',                        // N: 원본파일 URL
     '검수중',                  // O: 완료발송
-    ''                         // P: 완료발송시간
+    '',                        // P: 완료발송시간
+    PRICE_REELS                // Q: 단가
   ]);
 
   // 신청 접수 이메일 알림
@@ -748,16 +750,16 @@ function setupSheets() {
     ]);
   }
 
-  // 신청 내역 헤더 — 16열
+  // 신청 내역 헤더 — 17열
   var apply = ss.getSheetByName('신청내역');
   if (apply.getLastRow() === 0) {
     apply.appendRow([
       '신청일시', '상품', '신청자명', '연락처', '지점명', '지점주소',
       '빌리투어 영상 URL', '고방 플레이스 URL', '메모', '결제완료일',
       '결제발송', '결제발송시간', '결과물URL', '완료파일URL',
-      '완료발송', '완료발송시간'
+      '완료발송', '완료발송시간', '단가'
     ]);
-    apply.getRange(1, 1, 1, 16).setFontWeight('bold').setBackground('#f0f0f0');
+    apply.getRange(1, 1, 1, 17).setFontWeight('bold').setBackground('#f0f0f0');
   }
 
   setupDropdowns();
