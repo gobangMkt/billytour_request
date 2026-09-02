@@ -140,6 +140,14 @@ function submitForm(formData) {
     PRICE_REELS                // Q: 단가
   ]);
 
+  // 신청 접수 즉시 결제요청 알림톡 자동 발송 (기존: 운영자가 K열 '발송하기' 수동 선택 → 지금: 자동)
+  // 실패해도 신청 접수 자체는 성공 처리 — K열은 sendPaymentLinkForRow_ 내부에서 '검수중'+오류메모로 남아 수동 재시도 가능
+  try {
+    sendPaymentLinkForRow_(sheet, sheet.getLastRow());
+  } catch (sendErr) {
+    Logger.log('신청접수 자동 결제발송 실패: ' + sendErr);
+  }
+
   // 신청 접수 이메일 알림
   try {
     var NOTIFY_EMAIL = getSettings().submitEmails;
@@ -540,19 +548,15 @@ function notifyBillitourPaymentComplete_(sheet, row, displayDate) {
   }
 }
 
-/* K열(11) 결제발송 = '발송하기' → 결제링크 알림톡 발송 + L열(12) 발송시간 기록 */
-function handlePaymentSend(e, sheet, row) {
-  if (String(e.range.getValue()).trim() !== '발송하기') return;
-
-  // L열(12) 발송시간이 이미 있으면 재발송 안 함
-  if (sheet.getRange(row, 12).getValue()) {
-    e.range.setValue('발송완료');
-    return;
-  }
+/* 결제요청 알림톡 발송 공용 로직 — submitForm(자동) / handlePaymentSend(수동 재시도) / sendPaymentLink(CS인박스) 공유
+   K(11)='발송완료' + L(12)=발송시간 기록. L열 이미 있으면 재발송 안 함(가드). */
+function sendPaymentLinkForRow_(sheet, row) {
+  if (sheet.getRange(row, 12).getValue()) return { ok: true, already: true };  // L: 이미 발송됨
 
   var rowData = sheet.getRange(row, 1, 1, 17).getValues()[0];
-  var phone   = String(rowData[3]).replace(/[^0-9]/g, '');  // D: 연락처
-  var name    = String(rowData[2] || '').trim();            // C: 신청자명
+  var phone   = String(rowData[3] || '').replace(/[^0-9]/g, '');  // D: 연락처
+  var name    = String(rowData[2] || '').trim();                  // C: 신청자명
+  if (!phone) return { error: 'no_phone' };
 
   try {
     var res  = sendAlimtalk(phone, TEMPLATE_PAYMENT_REELS, { '#{신청자}': name });
@@ -564,13 +568,21 @@ function handlePaymentSend(e, sheet, row) {
     sheet.getRange(row, 12).setValue(
       Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss')
     );  // L: 결제발송시간
-    e.range.setValue('발송완료');  // K
-    e.range.clearNote();
+    sheet.getRange(row, 11).setValue('발송완료').clearNote();  // K
+    return { ok: true };
   } catch (err) {
     Logger.log('결제링크 알림톡 실패: ' + err);
-    e.range.setValue('검수중');
-    e.range.setNote('발송오류: ' + err + ' (' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'HH:mm:ss') + ')');
+    sheet.getRange(row, 11).setValue('검수중')
+      .setNote('발송오류: ' + err + ' (' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'HH:mm:ss') + ')');
+    return { error: String(err) };
   }
+}
+
+/* K열(11) 결제발송 = '발송하기' 수동 선택 → 결제링크 알림톡 재시도(발송 실패분 복구용).
+   정상 흐름에서는 submitForm이 신청 즉시 자동 발송하므로 이 트리거는 보통 발동하지 않는다. */
+function handlePaymentSend(e, sheet, row) {
+  if (String(e.range.getValue()).trim() !== '발송하기') return;
+  sendPaymentLinkForRow_(sheet, row);
 }
 
 /* O열(15) 완료발송 = '발송하기' → 완료 알림톡 발송 + P열(16) 발송시간 기록
@@ -1065,34 +1077,13 @@ function listRequests(token) {
   return { sheetUrl: 'https://docs.google.com/spreadsheets/d/' + SPREADSHEET_ID, items: items };
 }
 
-// 결제요청 알림톡 발송 + K(11)='발송완료'·L(12)=발송시간. L열 있으면 재발송 가드.
+// 결제요청 알림톡 발송(CS인박스 수동 재시도용) — 로직은 sendPaymentLinkForRow_ 공유
 function sendPaymentLink(token, row) {
   if (!checkInboxToken_(token)) return { error: 'unauthorized' };
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheet = ss.getSheetByName('신청내역');
   if (row < 2 || row > sheet.getLastRow()) return { error: 'invalid_row' };
-
-  // L열(12) 발송시간이 이미 있으면 재발송 안 함
-  if (sheet.getRange(row, 12).getValue()) return { ok: true, already: true };
-
-  var rowData = sheet.getRange(row, 1, 1, 17).getValues()[0];
-  var phone   = String(rowData[3] || '');         // D: 연락처
-  var name    = String(rowData[2] || '').trim();  // C: 신청자명
-  if (!phone) return { error: 'no_phone' };
-
-  try {
-    var res = sendAlimtalk(phone, TEMPLATE_PAYMENT_REELS, { '#{신청자}': name });
-    var code = res.getResponseCode();
-    var body = JSON.parse(res.getContentText() || '{}');
-    if (code !== 200 || (body.statusCode && body.statusCode !== '2000')) {
-      throw new Error('HTTP ' + code + ' / ' + (body.statusMessage || res.getContentText()));
-    }
-    sheet.getRange(row, 12).setValue(Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss')); // L
-    sheet.getRange(row, 11).setValue('발송완료');  // K
-    return { ok: true };
-  } catch (e) {
-    return { error: String(e) };
-  }
+  return sendPaymentLinkForRow_(sheet, row);
 }
 
 // 결제완료일(J) 기입/취소. 프로그래밍 setValue는 트리거 미발동 → 행색·메일 직접 처리.
