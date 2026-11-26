@@ -7,12 +7,13 @@ U사장님 브랜드의 빌리투어 상품화 이벤트 랜딩페이지 + 신�
 
 ---
 
+> **11.26 정리**: 글로벌 재구매·숏츠 단건 상품 종료로 루트 `index.html`(글로벌·숏츠 신청폼), `글로벌-숏츠/`(GAS·크롤러·CRM), `landing/`(landing-nf1.vercel.app) 삭제. 남은 운영은 **릴스 단건(5.5만)** 뿐: `릴스-단건/`, 루트 `reels.html`. 아래 글로벌·숏츠 설명은 되살릴 때만 참고(코드는 git 이력).
+
 ## 배포
 
 | 대상 | URL | 방법 |
 |------|-----|------|
-| 신청 폼 | https://gobangmkt.github.io/billytour_request/ | GitHub Pages (main 브랜치 push 시 자동) |
-| 랜딩페이지 | Vercel (배포 후 확정) | `cd landing && npx vercel --prod` |
+| 릴스 신청 폼 | https://gobangmkt.github.io/billytour_request/reels.html | GitHub Pages (main 브랜치 push 시 자동) |
 
 ---
 

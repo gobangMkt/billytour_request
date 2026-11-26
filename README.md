@@ -4,6 +4,8 @@
 
 U사장님 브랜드 **빌리투어 상품화 이벤트**의 랜딩페이지 + 신청폼. 고방(고시원·원룸 임대) 기존 사장님 대상 글로벌 재구매(40만) / 숏츠 단건(10만) 이벤트 신청을 받고, 신청→제작→완료까지 구글 시트로 운영한다.
 
+> **11.26 정리**: 글로벌 재구매·숏츠 단건 상품 종료로 루트 `index.html`(글로벌·숏츠 신청폼), `글로벌-숏츠/`(GAS·크롤러·CRM), `landing/`(landing-nf1.vercel.app) 삭제. 남은 운영은 **릴스 단건(5.5만)** 뿐: `릴스-단건/`, 루트 `reels.html`. 아래 글로벌·숏츠 설명은 되살릴 때만 참고(코드는 git 이력).
+
 ## 코어
 
 ### 핵심 기능
@@ -41,8 +43,7 @@ U사장님 브랜드 **빌리투어 상품화 이벤트**의 랜딩페이지 + �
 
 ```bash
 # 랜딩
-cd landing && node server.js    # 또는 "랜딩페이지 열기.bat"
-# → http://localhost:5600
+"시작 5600.bat" → http://localhost:5600/reels.html
 
 # 신청 폼: index.html을 브라우저에서 직접 열기 또는 Live Server
 ```
@@ -52,7 +53,6 @@ cd landing && node server.js    # 또는 "랜딩페이지 열기.bat"
 | 대상 | 방법 |
 |------|------|
 | 신청 폼 | `git push origin main` → GitHub Pages 자동 반영 |
-| 랜딩페이지 | `cd landing && npx vercel --prod` |
 | GAS (신청폼/크롤러/CRM) | 각 폴더에서 `clasp push` → `clasp deploy` (CRM은 시트 `CRM` 메뉴로 실행) |
 
 ### 시크릿 / 설정
@@ -66,6 +66,6 @@ cd landing && node server.js    # 또는 "랜딩페이지 열기.bat"
 
 | 대상 | URL |
 |------|-----|
-| 신청 폼 | https://gobangmkt.github.io/billytour_request/ |
-| 랜딩페이지 | https://landing-nf1.vercel.app (Vercel, `cd landing && npx vercel --prod`) |
+| 릴스 신청 폼 | https://gobangmkt.github.io/billytour_request/reels.html |
+| 릴스 단건 랜딩·폼 | `릴스-단건/` (README 참고) |
 | GitHub repo | https://github.com/gobangMkt/billytour_request |
